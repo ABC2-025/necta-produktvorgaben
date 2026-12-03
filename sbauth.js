@@ -117,10 +117,88 @@
   function addLogoutButton() {
     if (document.getElementById('sbauth-logout')) return;
     var s = load();
+    var box = el('div', { id: 'sbauth-bar' });
+    box.style.cssText = 'position:fixed;right:10px;bottom:10px;z-index:2147483000;display:flex;gap:6px;align-items:center;font:12px Arial;opacity:.9;';
+    var btnCss = 'padding:6px 12px;border:1px solid #cbd5e0;border-radius:8px;background:#fff;color:#333;font:12px Arial;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.15);';
+    var badge = el('span', { id: 'sbauth-rolle', title: 'Dieses Konto darf Daten ansehen, aber nicht ändern.' }, 'Nur lesen');
+    badge.style.cssText = 'display:none;padding:5px 10px;border-radius:8px;background:#fff4e5;color:#8a4b00;border:1px solid #f0c27a;font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,.15);';
+    var pw = el('button', { id: 'sbauth-pw', title: 'Eigenes Passwort ändern' }, 'Passwort ändern');
+    pw.style.cssText = btnCss;
+    pw.addEventListener('click', function () { showPasswordDialog(); });
     var b = el('button', { id: 'sbauth-logout', title: (s && s.email) ? ('Angemeldet: ' + s.email) : 'Abmelden' }, 'Abmelden');
-    b.style.cssText = 'position:fixed;right:10px;bottom:10px;z-index:2147483000;padding:6px 12px;border:1px solid #cbd5e0;border-radius:8px;background:#fff;color:#333;font:12px Arial;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.15);opacity:.85;';
+    b.style.cssText = btnCss;
     b.addEventListener('click', window.sbLogout);
-    document.body.appendChild(b);
+    box.appendChild(badge); box.appendChild(pw); box.appendChild(b);
+    document.body.appendChild(box);
+  }
+
+  // --- Rolle (Tabelle app_rollen; kein Eintrag = nur lesen). Durchgesetzt wird sie in der Datenbank. ---
+  function loadRolle() {
+    window.SB_ROLLE_READY = fetch(SUPA_URL + '/rest/v1/app_rollen?select=rolle', {
+      headers: { 'apikey': ANON, 'Authorization': 'Bearer ' + window.SB_TOKEN }
+    }).then(function (r) { return r.ok ? r.json() : []; }).then(function (rows) {
+      var rolle = (rows && rows[0] && rows[0].rolle) || 'lesen';
+      window.SB_ROLLE = rolle;
+      var bd = document.getElementById('sbauth-rolle');
+      if (bd) bd.style.display = rolle === 'lesen' ? 'inline-block' : 'none';
+      try { document.dispatchEvent(new CustomEvent('sbrolle', { detail: rolle })); } catch (e) {}
+      return rolle;
+    }).catch(function () { return null; });
+  }
+
+  // --- Passwort ändern ---
+  function showPasswordDialog() {
+    if (document.getElementById('sbauth-pwdlg')) return;
+    var s = load() || {};
+    var ov = el('div', { id: 'sbauth-pwdlg' });
+    ov.style.cssText = 'position:fixed;inset:0;z-index:2147483646;background:rgba(15,34,51,.6);display:flex;align-items:center;justify-content:center;font-family:Arial,Helvetica,sans-serif;';
+    var card = el('div');
+    card.style.cssText = 'background:#fff;border-radius:12px;padding:24px;width:340px;max-width:92vw;box-shadow:0 12px 40px rgba(0,0,0,.35);';
+    var h = el('div', null, 'Passwort ändern');
+    h.style.cssText = 'font-size:17px;font-weight:700;color:#1F4E79;margin-bottom:4px;';
+    var sub = el('div', null, s.email ? ('Konto: ' + s.email) : '');
+    sub.style.cssText = 'font-size:12px;color:#667;margin-bottom:14px;';
+    var alt = el('input', { type: 'password', placeholder: 'Aktuelles Passwort', autocomplete: 'current-password' });
+    var neu = el('input', { type: 'password', placeholder: 'Neues Passwort (mind. 10 Zeichen)', autocomplete: 'new-password' });
+    var neu2 = el('input', { type: 'password', placeholder: 'Neues Passwort wiederholen', autocomplete: 'new-password' });
+    [alt, neu, neu2].forEach(function (i) { i.style.cssText = 'width:100%;box-sizing:border-box;padding:10px 12px;margin-bottom:10px;border:1px solid #cbd5e0;border-radius:8px;font-size:14px;'; });
+    var row = el('div'); row.style.cssText = 'display:flex;gap:8px;';
+    var ok = el('button', null, 'Speichern');
+    ok.style.cssText = 'flex:1;padding:10px;border:0;border-radius:8px;background:#1F4E79;color:#fff;font-size:14px;font-weight:600;cursor:pointer;';
+    var ab = el('button', null, 'Abbrechen');
+    ab.style.cssText = 'flex:1;padding:10px;border:1px solid #cbd5e0;border-radius:8px;background:#fff;color:#333;font-size:14px;cursor:pointer;';
+    var msg = el('div');
+    msg.style.cssText = 'min-height:18px;font-size:12px;margin-top:10px;text-align:center;color:#c0392b;';
+    function close() { ov.remove(); }
+    ab.addEventListener('click', close);
+    ok.addEventListener('click', function () {
+      msg.style.color = '#c0392b';
+      if (!alt.value || !neu.value) { msg.textContent = 'Bitte alle Felder ausfüllen.'; return; }
+      if (neu.value.length < 10) { msg.textContent = 'Das neue Passwort muss mindestens 10 Zeichen haben.'; return; }
+      if (neu.value !== neu2.value) { msg.textContent = 'Die neuen Passwörter stimmen nicht überein.'; return; }
+      if (!s.email) { msg.textContent = 'Bitte einmal ab- und wieder anmelden.'; return; }
+      ok.disabled = true; ok.textContent = 'Speichere…'; msg.textContent = '';
+      // aktuelles Passwort prüfen, dann mit frischem Token ändern
+      passwordLogin(s.email, alt.value).then(function (res) {
+        if (!(res.ok && res.j && res.j.access_token)) throw new Error('Das aktuelle Passwort ist falsch.');
+        setSession(res.j);
+        return fetch(SUPA_URL + '/auth/v1/user', {
+          method: 'PUT',
+          headers: { 'apikey': ANON, 'Authorization': 'Bearer ' + res.j.access_token, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: neu.value })
+        }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.msg || j.error_description || j.message || 'Ändern fehlgeschlagen.'); }); });
+      }).then(function () {
+        msg.style.color = '#1a6b1a'; msg.textContent = 'Passwort geändert.';
+        setTimeout(close, 1200);
+      }).catch(function (e) {
+        ok.disabled = false; ok.textContent = 'Speichern'; msg.textContent = e.message || 'Netzwerkfehler.';
+      });
+    });
+    row.appendChild(ok); row.appendChild(ab);
+    [h, sub, alt, neu, neu2, row, msg].forEach(function (x) { card.appendChild(x); });
+    ov.appendChild(card);
+    document.body.appendChild(ov);
+    setTimeout(function () { alt.focus(); }, 50);
   }
 
   function boot() {
@@ -131,6 +209,7 @@
       window.SB_TOKEN = s.access_token;
       scheduleRefresh(s);
       addLogoutButton();
+      loadRolle();
     } else if (s && s.refresh_token) {
       // abgelaufen -> erneuern, dann neu laden
       showLogin('Sitzung wird erneuert…');
