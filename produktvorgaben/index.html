@@ -503,6 +503,7 @@ async function init() {
     document.getElementById('loading').style.display = 'none';
     setSyncStatus('ok', rows.length + ' Artikel geladen');
     render();
+    try { if (window.SB_ROLLE_READY) await window.SB_ROLLE_READY; } catch(_r){}
     try { applyAccessControl(); } catch(_ac){ console.error('AccessControl',_ac); }
     try { if(!window.__preisOnly && String(location.hash||'').toLowerCase().indexOf('preise')>=0) switchView('preise'); } catch(_h){}
     startRealtime();
@@ -3907,19 +3908,15 @@ init();
 </script>
 <script>
 /* ===== Preis-Übersicht-Tab + Zugangsbeschränkung ===== */
-/* PREIS-ONLY NUTZER: E-Mails hier eintragen -> diese Nutzer sehen NUR den Preise-Tab.
-   Leer lassen = niemand eingeschränkt. Kleinschreibung egal. */
-var PREIS_ONLY_USERS = [
-  // 'kiosk@abc-kochwerk.de',
-];
+/* PREIS-ONLY NUTZER: Rolle 'preise' in Supabase-Tabelle app_rollen -> diese Nutzer sehen NUR den Preise-Tab.
+   Die Daten von Ausgaben/Ausschreibungen sperrt zusaetzlich die Datenbank. */
 
 function _loginEmail(){
   try{ var s=JSON.parse(localStorage.getItem('abc_sb_session_v1')||'null'); return s&&s.email?String(s.email).toLowerCase():''; }
   catch(e){ return ''; }
 }
 function applyAccessControl(){
-  var em=_loginEmail();
-  var only = em && PREIS_ONLY_USERS.map(function(x){return String(x).toLowerCase();}).indexOf(em)>=0;
+  var only = window.SB_ROLLE === 'preise';
   window.__preisOnly=only;
   if(only){
     ['btn-table','btn-dash','btn-ausgaben','btn-ausschr','btn-vergleich','btn-settings'].forEach(function(id){var b=document.getElementById(id); if(b)b.style.display='none';});

@@ -132,7 +132,7 @@
     document.body.appendChild(box);
   }
 
-  // --- Rolle (Tabelle app_rollen; kein Eintrag = nur lesen). Durchgesetzt wird sie in der Datenbank. ---
+  // --- Rolle (Tabelle app_rollen: bearbeiter | lesen | preise; kein Eintrag = lesen). Durchgesetzt wird sie in der Datenbank. ---
   function loadRolle() {
     window.SB_ROLLE_READY = fetch(SUPA_URL + '/rest/v1/app_rollen?select=rolle', {
       headers: { 'apikey': ANON, 'Authorization': 'Bearer ' + window.SB_TOKEN }
@@ -140,7 +140,10 @@
       var rolle = (rows && rows[0] && rows[0].rolle) || 'lesen';
       window.SB_ROLLE = rolle;
       var bd = document.getElementById('sbauth-rolle');
-      if (bd) bd.style.display = rolle === 'lesen' ? 'inline-block' : 'none';
+      if (bd) {
+        bd.textContent = rolle === 'preise' ? 'Nur Preise' : 'Nur lesen';
+        bd.style.display = (rolle === 'lesen' || rolle === 'preise') ? 'inline-block' : 'none';
+      }
       try { document.dispatchEvent(new CustomEvent('sbrolle', { detail: rolle })); } catch (e) {}
       return rolle;
     }).catch(function () { return null; });
