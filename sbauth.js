@@ -116,6 +116,7 @@
 
   function addLogoutButton() {
     if (document.getElementById('sbauth-logout')) return;
+    if (window.top !== window.self) return; // in eingebetteten Seiten (iframe) nur einmal oben anzeigen
     var s = load();
     var box = el('div', { id: 'sbauth-bar' });
     box.style.cssText = 'position:fixed;right:10px;bottom:10px;z-index:2147483000;display:flex;gap:6px;align-items:center;font:12px Arial;opacity:.9;';
@@ -132,20 +133,56 @@
     document.body.appendChild(box);
   }
 
-  // --- Rolle (Tabelle app_rollen: bearbeiter | lesen | preise; kein Eintrag = lesen). Durchgesetzt wird sie in der Datenbank. ---
+  // --- Modulrechte (Tabelle app_rollen: admin + rechte je Modul: kein | lesen | bearbeiten).
+  //     Durchgesetzt wird in der Datenbank; hier nur Anzeige/Ausblenden.
+  //     Eine Seite meldet ihr Modul mit <html data-modul="ausschreibungen"> (mehrere mit Komma = eines reicht).
+  var STUFE = { kein: 0, lesen: 1, bearbeiten: 2 };
+  window.SB_MODULE = ['produktvorgaben', 'preise', 'dashboard', 'ausschreibungen', 'einstellungen'];
+  window.sbRecht = function (modul) {
+    if (window.SB_ADMIN) return 'bearbeiten';
+    var r = (window.SB_RECHTE || {})[modul];
+    return STUFE[r] != null ? r : 'kein';
+  };
+  window.sbDarf = function (modul, mind) { return STUFE[window.sbRecht(modul)] >= STUFE[mind || 'lesen']; };
+
+  function seitenModule() {
+    var m = (document.documentElement.getAttribute('data-modul') || '').trim();
+    return m ? m.split(',').map(function (x) { return x.trim(); }).filter(Boolean) : [];
+  }
+
+  function zeigeKeinZugriff() {
+    if (document.getElementById('sbauth-kein-zugriff')) return;
+    var ov = el('div', { id: 'sbauth-kein-zugriff' });
+    ov.style.cssText = 'position:fixed;inset:0;z-index:2147483600;background:#f0f4f8;display:flex;align-items:center;justify-content:center;font-family:Arial,Helvetica,sans-serif;';
+    var card = el('div');
+    card.style.cssText = 'background:#fff;border-radius:12px;padding:28px;max-width:380px;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.12);';
+    var h = el('div', null, 'Kein Zugriff');
+    h.style.cssText = 'font-size:18px;font-weight:700;color:#1F4E79;margin-bottom:8px;';
+    var t = el('div', null, 'Für dieses Modul hast du keine Berechtigung. Wende dich an einen Admin, wenn du Zugriff brauchst.');
+    t.style.cssText = 'font-size:13px;color:#556;margin-bottom:16px;line-height:1.5;';
+    var a = el('a', { href: (location.pathname.indexOf('/produktvorgaben/') >= 0 ? '../' : './') + 'index.html', target: '_top' }, '← Zur Startseite');
+    a.style.cssText = 'color:#1F4E79;font-weight:600;font-size:13px;';
+    card.appendChild(h); card.appendChild(t); card.appendChild(a); ov.appendChild(card);
+    document.body.appendChild(ov);
+  }
+
   function loadRolle() {
-    window.SB_ROLLE_READY = fetch(SUPA_URL + '/rest/v1/app_rollen?select=rolle', {
+    window.SB_ROLLE_READY = fetch(SUPA_URL + '/rest/v1/app_rollen?select=admin,rechte', {
       headers: { 'apikey': ANON, 'Authorization': 'Bearer ' + window.SB_TOKEN }
     }).then(function (r) { return r.ok ? r.json() : []; }).then(function (rows) {
-      var rolle = (rows && rows[0] && rows[0].rolle) || 'lesen';
-      window.SB_ROLLE = rolle;
-      var bd = document.getElementById('sbauth-rolle');
-      if (bd) {
-        bd.textContent = rolle === 'preise' ? 'Nur Preise' : 'Nur lesen';
-        bd.style.display = (rolle === 'lesen' || rolle === 'preise') ? 'inline-block' : 'none';
+      var row = (rows && rows[0]) || {};
+      window.SB_ADMIN = !!row.admin;
+      window.SB_RECHTE = row.rechte || {};
+      var mods = seitenModule();
+      if (mods.length) {
+        var best = 'kein';
+        mods.forEach(function (m) { var r = window.sbRecht(m); if (STUFE[r] > STUFE[best]) best = r; });
+        if (best === 'kein') zeigeKeinZugriff();
+        var bd = document.getElementById('sbauth-rolle');
+        if (bd) bd.style.display = best === 'lesen' ? 'inline-block' : 'none';
       }
-      try { document.dispatchEvent(new CustomEvent('sbrolle', { detail: rolle })); } catch (e) {}
-      return rolle;
+      try { document.dispatchEvent(new CustomEvent('sbrechte', { detail: { admin: window.SB_ADMIN, rechte: window.SB_RECHTE } })); } catch (e) {}
+      return window.SB_RECHTE;
     }).catch(function () { return null; });
   }
 

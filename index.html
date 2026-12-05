@@ -149,6 +149,15 @@ body{font-family:Arial,sans-serif;background:#f0f4f8;color:#1a2332;min-height:10
 .btn-danger{background:#fff;color:#d32f2f;border-color:#f8d7da}
 .btn-danger:hover{background:#f8d7da}
 .btn-sm{padding:4px 10px;font-size:11px}
+.einst-tabs{display:flex;gap:4px;border-bottom:2px solid #dbe4ee;margin-bottom:16px;flex-wrap:wrap}
+.einst-tab{background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-2px;padding:10px 16px;font-size:13px;font-weight:600;color:#607080;cursor:pointer}
+.einst-tab.active{color:#1F4E79;border-bottom-color:#1F4E79}
+.einst-panel{display:none}.einst-panel.active{display:block}
+.recht-sel{font-size:12px;padding:3px 6px;border:1px solid #cbd5e0;border-radius:6px;background:#fff}
+.recht-sel.r-kein{color:#90a0b0}.recht-sel.r-lesen{color:#8a4b00;background:#fff8ee}.recht-sel.r-bearbeiten{color:#1a6b1a;background:#effaf0}
+.rechte-grid{display:grid;grid-template-columns:1fr auto;gap:6px 12px;align-items:center;font-size:13px;margin-top:8px}
+#benutzer-table td{vertical-align:middle;padding:8px 10px}#benutzer-table th{padding:8px 10px}
+#benutzer-table tr.geaendert{background:#fffbe6}
 .badge-inaktiv{background:#f0f4f8;color:#90a0b0;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600}
 .badge-aktiv{background:#d4edda;color:#155724;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600}
 .badge-disabled{background:#f8d7da;color:#721c24;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600}
@@ -175,6 +184,7 @@ body{font-family:Arial,sans-serif;background:#f0f4f8;color:#1a2332;min-height:10
   </div>
   <div class="tab-bar">
     <button class="tab active" id="tab-tools" onclick="switchTab('tools')">&#128736; Tools</button>
+    <button class="tab" id="tab-settings" onclick="switchTab('settings')" style="display:none">&#9881; Einstellungen</button>
   </div>
 </div>
 
@@ -182,7 +192,7 @@ body{font-family:Arial,sans-serif;background:#f0f4f8;color:#1a2332;min-height:10
 <div id="view-tools" class="container">
   <div id="inaktiv-warn" class="warn-bar" style="display:none;margin-top:0;margin-bottom:16px">
     &#9888; <span id="inaktiv-warn-text"></span>
-    <span style="margin-left:auto;cursor:pointer;text-decoration:underline" onclick="location.href='./produktvorgaben/index.html'">Einstellungen (Produktvorgaben) →</span>
+    <span style="margin-left:auto;cursor:pointer;text-decoration:underline" onclick="switchTab('settings');einstTab('stamm')">Einstellungen →</span>
   </div>
   <div class="info-bar" style="margin-top:0;margin-bottom:20px">
     <span style="font-size:18px">&#9432;</span>
@@ -399,47 +409,60 @@ body{font-family:Arial,sans-serif;background:#f0f4f8;color:#1a2332;min-height:10
   </div></div>
 
 <!-- ═══ EINSTELLUNGEN TAB ═══ -->
-<div id="view-settings" class="settings-view">
-
-  <!-- Lieferanten -> jetzt zentral in Produktvorgaben (Supabase) -->
-  <div class="settings-section">
-    <div class="settings-section-head">
-      <div>
-        <h3>&#127968; Lieferanten</h3>
-        <p>Die Lieferantenverwaltung ist jetzt zentral in <strong>Produktvorgaben &rarr; Einstellungen &rarr; Lieferanten</strong> (in Supabase, ger&auml;te&uuml;bergreifend geteilt).</p>
-      </div>
-      <a class="btn btn-primary" href="./produktvorgaben/index.html">Zu den Produktvorgaben &rarr;</a>
-    </div>
-    <table class="settings-table" style="display:none"><tbody id="lief-settings-tbody"></tbody></table>
+<!-- Benutzer & Rechte (nur Admins) + Stammdaten (frueher Produktvorgaben > Einstellungen, hier eingebettet) -->
+<div id="view-settings" class="settings-view" style="max-width:1400px">
+  <div class="einst-tabs">
+    <button class="einst-tab" id="et-benutzer" onclick="einstTab('benutzer')">&#128101; Benutzer &amp; Rechte</button>
+    <button class="einst-tab" id="et-stamm" onclick="einstTab('stamm')">&#128450; Stammdaten <span style="font-weight:400;color:#90a0b0">(Kategorien, Necta ID, Lieferanten, Perioden, Mengen-Importe, Auto-Erkennung)</span></button>
   </div>
 
-  <!-- WA-Perioden -->
-  <div class="settings-section">
-    <div class="settings-section-head">
-      <div>
-        <h3>&#128197; Ausschreibungs-Perioden (WA)</h3>
-        <p>Ausgeblendete Perioden erscheinen nicht im Dashboard und in der Auswertung – Daten bleiben erhalten.</p>
+  <div id="ep-benutzer" class="einst-panel">
+    <div class="settings-section">
+      <div class="settings-section-head">
+        <div>
+          <h3>&#128101; Benutzer &amp; Rechte</h3>
+          <p>Konten anlegen, Rechte je Modul vergeben (kein Zugriff / lesen / bearbeiten) und Passwörter setzen. Admins dürfen alles, auch Benutzer verwalten.</p>
+        </div>
+        <button class="btn btn-primary" onclick="openNeuerBenutzer()">+ Benutzer anlegen</button>
       </div>
-      <button class="btn btn-primary" onclick="openWAModal(null)">+ Periode</button>
+      <div id="benutzer-msg" style="display:none;padding:10px 20px;font-size:12px"></div>
+      <div style="overflow-x:auto"><table class="settings-table" id="benutzer-table">
+        <thead><tr><th>Name / E-Mail</th><th title="Darf Benutzer verwalten und alles bearbeiten">Admin</th>
+          <th>Produktvorgaben</th><th>Preise</th><th>Dashboard</th><th>Ausschreibungen</th><th>Einstellungen</th><th>Letzter Login</th><th></th></tr></thead>
+        <tbody id="benutzer-tbody"><tr><td colspan="9" style="padding:20px;color:#90a0b0">Lade…</td></tr></tbody>
+      </table></div>
     </div>
-    <table class="settings-table">
-      <thead><tr><th>Bezeichnung</th><th>Zeitraum</th><th>Sichtbar im Dashboard</th><th>Notiz</th><th></th></tr></thead>
-      <tbody id="wa-settings-tbody"></tbody>
-    </table>
   </div>
 
-  <!-- Produktkatalog-Verbindung -->
-  <div class="settings-section">
-    <div class="settings-section-head">
-      <div>
-        <h3>&#128203; Produktkatalog</h3>
-        <p>Zeigt den Verbindungsstatus zum Produktkatalog-Tool (localStorage).</p>
-      </div>
-      <a class="btn" href="./produktkatalog.html">Produktkatalog öffnen →</a>
-    </div>
-    <div id="pk-status" style="padding:16px 20px;font-size:13px;color:#607080"></div>
+  <div id="ep-stamm" class="einst-panel">
+    <iframe id="einst-frame" title="Stammdaten" style="width:100%;height:calc(100vh - 190px);min-height:520px;border:1px solid #dbe4ee;border-radius:12px;background:#fff"></iframe>
   </div>
+</div>
 
+<!-- MODAL: Benutzer anlegen -->
+<div class="modal-overlay" id="modal-benutzer" style="display:none" onclick="if(event.target===this)closeModal('modal-benutzer')">
+  <div class="modal" style="max-width:560px">
+    <h2>Benutzer anlegen</h2>
+    <div class="field"><label>Name</label><input id="nb-name" placeholder="Vor- und Nachname"></div>
+    <div class="field"><label>E-Mail *</label><input id="nb-email" type="email" placeholder="name@firma.de" autocomplete="off"></div>
+    <div class="field"><label>Startpasswort * (mind. 10 Zeichen)</label>
+      <div style="display:flex;gap:6px"><input id="nb-pw" type="text" autocomplete="new-password" style="flex:1;width:auto"><button class="btn btn-sm" type="button" onclick="document.getElementById('nb-pw').value=zufallsPasswort()">Erzeugen</button></div>
+    </div>
+    <div class="field"><label>Vorlage</label>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button class="btn btn-sm" type="button" onclick="nbVorlage('preise')">Nur Preise ansehen</button>
+        <button class="btn btn-sm" type="button" onclick="nbVorlage('lesen')">Alles ansehen</button>
+        <button class="btn btn-sm" type="button" onclick="nbVorlage('bearbeiten')">Alles bearbeiten</button>
+      </div>
+    </div>
+    <div id="nb-rechte" class="rechte-grid"></div>
+    <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:10px 0"><input type="checkbox" id="nb-admin"> Admin (darf Benutzer verwalten und alles bearbeiten)</label>
+    <div id="nb-msg" style="min-height:18px;font-size:12px;color:#c0392b"></div>
+    <div class="modal-footer" style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px">
+      <button class="btn" onclick="closeModal('modal-benutzer')">Abbrechen</button>
+      <button class="btn btn-primary" id="nb-save" onclick="saveNeuerBenutzer()">Anlegen</button>
+    </div>
+  </div>
 </div>
 
 <!-- MODAL: Lieferant -->
@@ -580,7 +603,7 @@ function switchTab(tab) {
   document.getElementById('view-' + tab).style.display = 'block';
   var activeBtn = document.getElementById('tab-' + tab);
   if (activeBtn) activeBtn.classList.add('active');
-  if (tab === 'settings') renderSettings();
+  if (tab === 'settings') renderEinstellungen();
   if (tab === 'tools') renderToolsWarning();
 }
 
@@ -2268,6 +2291,149 @@ function _buildDashboard(D){
 }
 window.openAnalyse=openAnalyse; window.renderAnalyse=renderAnalyse;
 
+</script>
+
+<script>
+// ═══ EINSTELLUNGEN: Benutzer & Rechte + Stammdaten ═══════════════════════════
+(function(){
+  var MODULE=[['produktvorgaben','Produktvorgaben'],['preise','Preise'],['dashboard','Dashboard'],['ausschreibungen','Ausschreibungen'],['einstellungen','Einstellungen']];
+  var STUFEN=[['kein','Kein Zugriff'],['lesen','Lesen'],['bearbeiten','Bearbeiten']];
+  var BENUTZER=[], aktTab=null;
+  function esc(v){ return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+  function darf(m,st){ return typeof window.sbDarf==='function' ? window.sbDarf(m,st||'lesen') : false; }
+
+  function api(body){
+    return fetch(window.SUPA_URL+'/functions/v1/benutzer-verwaltung',{method:'POST',
+      headers:{'Content-Type':'application/json','apikey':window.SB_ANON,'Authorization':'Bearer '+window.SB_TOKEN},
+      body:JSON.stringify(body)}).then(function(r){ return r.json().catch(function(){return {};}).then(function(j){ if(!r.ok||j.fehler) throw new Error(j.fehler||('Fehler '+r.status)); return j; }); });
+  }
+  function msg(t,ok){ var m=document.getElementById('benutzer-msg'); if(!m)return; m.style.display=t?'block':'none'; m.style.color=ok?'#1a6b1a':'#c0392b'; m.style.background=ok?'#effaf0':'#fdecea'; m.textContent=t||''; if(ok) setTimeout(function(){ if(m.textContent===t){ m.style.display='none'; } },4000); }
+
+  window.zufallsPasswort=function(){ var z='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789', a=new Uint32Array(14), o=''; crypto.getRandomValues(a); for(var i=0;i<a.length;i++) o+=z[a[i]%z.length]; return o; };
+
+  function selHtml(mod,val,attr){
+    return '<select class="recht-sel r-'+val+'" data-mod="'+mod+'" '+(attr||'')+'>'+STUFEN.map(function(s){return '<option value="'+s[0]+'"'+(s[0]===val?' selected':'')+'>'+s[1]+'</option>';}).join('')+'</select>';
+  }
+
+  // ── Sichtbarkeit nach eigenen Rechten ──
+  function wendeRechteAn(){
+    var karten={'card-produktvorgaben':'produktvorgaben','card-preise':'preise','card-ausschreibungen':'ausschreibungen','card-dashboard':'dashboard'};
+    Object.keys(karten).forEach(function(id){ var el=document.getElementById(id); if(el) el.style.display=darf(karten[id])?'':'none'; });
+    var t=document.getElementById('tab-settings'); if(t) t.style.display=(window.SB_ADMIN||darf('einstellungen'))?'':'none';
+    var b=document.getElementById('et-benutzer'); if(b) b.style.display=window.SB_ADMIN?'':'none';
+    var st=document.getElementById('et-stamm'); if(st) st.style.display=darf('einstellungen')?'':'none';
+  }
+  document.addEventListener('sbrechte', wendeRechteAn);
+  if (window.SB_RECHTE) wendeRechteAn();
+
+  window.einstTab=function(w){
+    if(w==='benutzer' && !window.SB_ADMIN) w='stamm';
+    if(w==='stamm' && !darf('einstellungen')) w='benutzer';
+    aktTab=w;
+    ['benutzer','stamm'].forEach(function(x){
+      var p=document.getElementById('ep-'+x), b=document.getElementById('et-'+x);
+      if(p) p.classList.toggle('active',x===w); if(b) b.classList.toggle('active',x===w);
+    });
+    if(w==='stamm'){ var f=document.getElementById('einst-frame'); if(f && !f.getAttribute('src')) f.setAttribute('src','./produktvorgaben/index.html?einstellungen=1'); }
+    if(w==='benutzer') ladeBenutzer();
+  };
+  window.renderEinstellungen=function(){
+    var p=window.SB_ROLLE_READY||Promise.resolve();
+    p.then(function(){ wendeRechteAn(); einstTab(aktTab || (window.SB_ADMIN?'benutzer':'stamm')); });
+  };
+
+  // ── Benutzerliste ──
+  function ladeBenutzer(){
+    var tb=document.getElementById('benutzer-tbody'); if(!tb) return;
+    api({aktion:'liste'}).then(function(j){ BENUTZER=j.benutzer||[]; zeichneBenutzer(); })
+      .catch(function(e){ tb.innerHTML='<tr><td colspan="9" style="padding:20px;color:#c0392b">'+esc(e.message)+'</td></tr>'; });
+  }
+  function fmtDatum(d){ if(!d) return '<span style="color:#90a0b0">nie</span>'; var x=new Date(d); return x.toLocaleDateString('de-DE')+' '+x.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}); }
+  function zeichneBenutzer(){
+    var tb=document.getElementById('benutzer-tbody');
+    if(!BENUTZER.length){ tb.innerHTML='<tr><td colspan="9" style="padding:20px;color:#90a0b0">Noch keine Benutzer.</td></tr>'; return; }
+    tb.innerHTML=BENUTZER.map(function(u){
+      var dis=u.admin?' disabled title="Admins haben in allen Modulen volle Rechte"':'';
+      return '<tr data-id="'+esc(u.id)+'">'+
+        '<td><input class="bn-name" value="'+esc(u.name)+'" placeholder="Name" style="border:1px solid transparent;font-weight:600;font-size:13px;padding:2px 4px;width:170px" onfocus="this.style.borderColor=\'#cbd5e0\'" onblur="this.style.borderColor=\'transparent\'">'+
+          '<div style="font-size:11px;color:#607080;padding-left:4px">'+esc(u.email)+(u.ich?' <b>(du)</b>':'')+'</div></td>'+
+        '<td style="text-align:center"><input type="checkbox" class="bn-admin"'+(u.admin?' checked':'')+(u.ich?' disabled title="Eigene Admin-Rechte kannst du nicht entfernen"':'')+'></td>'+
+        MODULE.map(function(m){ return '<td>'+selHtml(m[0], u.admin?'bearbeiten':(u.rechte[m[0]]||'kein'), dis)+'</td>'; }).join('')+
+        '<td style="font-size:11px;color:#607080;white-space:nowrap">'+fmtDatum(u.letzter_login)+'</td>'+
+        '<td style="white-space:nowrap">'+
+          '<button class="btn btn-sm btn-primary bn-save" style="display:none">Speichern</button> '+
+          '<button class="btn btn-sm bn-pw" title="Passwort für dieses Konto neu setzen">Passwort</button> '+
+          (u.ich?'':'<button class="btn btn-sm btn-danger bn-del" title="Konto löschen">&#128465;</button>')+
+        '</td></tr>';
+    }).join('');
+  }
+  function zeileGeaendert(tr){ tr.classList.add('geaendert'); tr.querySelector('.bn-save').style.display=''; }
+  document.addEventListener('change',function(e){
+    var tr=e.target.closest && e.target.closest('#benutzer-tbody tr'); if(!tr) return;
+    if(e.target.classList.contains('recht-sel')) e.target.className='recht-sel r-'+e.target.value;
+    if(e.target.classList.contains('bn-admin')){ var ad=e.target.checked; tr.querySelectorAll('.recht-sel').forEach(function(s){ s.disabled=ad; if(ad){ s.value='bearbeiten'; s.className='recht-sel r-bearbeiten'; } }); }
+    zeileGeaendert(tr);
+  });
+  document.addEventListener('input',function(e){ var tr=e.target.closest && e.target.closest('#benutzer-tbody tr'); if(tr && e.target.classList.contains('bn-name')) zeileGeaendert(tr); });
+  document.addEventListener('click',function(e){
+    var tr=e.target.closest && e.target.closest('#benutzer-tbody tr'); if(!tr) return;
+    var id=tr.getAttribute('data-id'), u=BENUTZER.filter(function(x){return x.id===id;})[0]; if(!u) return;
+    if(e.target.classList.contains('bn-save')){
+      var rechte={}; tr.querySelectorAll('.recht-sel').forEach(function(s){ rechte[s.getAttribute('data-mod')]=s.value; });
+      var body={aktion:'rechte',user_id:id,admin:tr.querySelector('.bn-admin').checked,rechte:rechte,name:tr.querySelector('.bn-name').value.trim()};
+      e.target.disabled=true;
+      api(body).then(function(){ msg('Rechte für '+u.email+' gespeichert.',true); ladeBenutzer(); })
+        .catch(function(err){ e.target.disabled=false; msg(err.message); });
+    }
+    if(e.target.classList.contains('bn-pw')){
+      var pw=prompt('Neues Passwort für '+u.email+' (mind. 10 Zeichen).\nVorschlag:', zufallsPasswort());
+      if(pw==null) return;
+      api({aktion:'passwort',user_id:id,passwort:pw}).then(function(){ msg('Passwort für '+u.email+' gesetzt. Bitte sicher weitergeben.',true); })
+        .catch(function(err){ msg(err.message); });
+    }
+    if(e.target.classList.contains('bn-del')){
+      if(!confirm('Konto '+u.email+' endgültig löschen?\nDie Person kann sich danach nicht mehr anmelden. Das lässt sich nicht rückgängig machen.')) return;
+      api({aktion:'loeschen',user_id:id}).then(function(){ msg('Konto '+u.email+' gelöscht.',true); ladeBenutzer(); })
+        .catch(function(err){ msg(err.message); });
+    }
+  });
+
+  // ── Neuer Benutzer ──
+  window.nbVorlage=function(v){
+    var r={produktvorgaben:'kein',preise:'kein',dashboard:'kein',ausschreibungen:'kein',einstellungen:'kein'};
+    if(v==='preise') r.preise='lesen';
+    if(v==='lesen') { r.produktvorgaben=r.preise=r.dashboard=r.ausschreibungen='lesen'; }
+    if(v==='bearbeiten') { Object.keys(r).forEach(function(k){ r[k]='bearbeiten'; }); }
+    zeichneNbRechte(r);
+  };
+  function zeichneNbRechte(r){
+    document.getElementById('nb-rechte').innerHTML=MODULE.map(function(m){ return '<span>'+m[1]+'</span>'+selHtml(m[0], r[m[0]]||'kein', 'onchange="this.className=\'recht-sel r-\'+this.value"'); }).join('');
+  }
+  window.openNeuerBenutzer=function(){
+    ['nb-name','nb-email'].forEach(function(id){ document.getElementById(id).value=''; });
+    document.getElementById('nb-pw').value=zufallsPasswort();
+    document.getElementById('nb-admin').checked=false;
+    document.getElementById('nb-msg').textContent='';
+    nbVorlage('preise');
+    document.getElementById('modal-benutzer').style.display='flex';
+    setTimeout(function(){ document.getElementById('nb-name').focus(); },50);
+  };
+  window.saveNeuerBenutzer=function(){
+    var rechte={}; document.querySelectorAll('#nb-rechte .recht-sel').forEach(function(s){ rechte[s.getAttribute('data-mod')]=s.value; });
+    var body={aktion:'anlegen',name:document.getElementById('nb-name').value.trim(),email:document.getElementById('nb-email').value.trim(),
+      passwort:document.getElementById('nb-pw').value,admin:document.getElementById('nb-admin').checked,rechte:rechte};
+    var m=document.getElementById('nb-msg'), btn=document.getElementById('nb-save');
+    if(!body.email){ m.textContent='Bitte E-Mail angeben.'; return; }
+    if(body.passwort.length<10){ m.textContent='Das Passwort muss mindestens 10 Zeichen haben.'; return; }
+    btn.disabled=true; btn.textContent='Lege an…'; m.textContent='';
+    api(body).then(function(){
+      btn.disabled=false; btn.textContent='Anlegen';
+      closeModal('modal-benutzer');
+      msg('Konto '+body.email+' angelegt. Startpasswort: '+body.passwort+'  (bitte sicher weitergeben)',true);
+      ladeBenutzer();
+    }).catch(function(err){ btn.disabled=false; btn.textContent='Anlegen'; m.textContent=err.message; });
+  };
+})();
 </script>
 </body>
 </html>

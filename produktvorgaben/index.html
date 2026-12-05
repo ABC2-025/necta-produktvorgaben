@@ -1,8 +1,14 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="de" data-modul="produktvorgaben,preise">
 <head>
+  <script>
+  // Einbett-Modus: Startseite > Einstellungen zeigt diese Seite nur mit den Einstellungen
+  window.__EINST_EMBED = /[?&]einstellungen=1/.test(location.search);
+  if (window.__EINST_EMBED) { document.documentElement.setAttribute('data-modul','einstellungen'); document.documentElement.className += ' einst-embed'; }
+  </script>
   <script src="../sbauth.js"></script>
-  <!-- deploy-touch 2026-07-10a: Filter-Dropdown + Gesperrt-Default-aus + TK-Fix --> [BUILD v18 · Perioden-Supabase]
+  <!-- deploy-touch 2026-07-10a: Filter-Dropdown + Gesperrt-Default-aus + TK-Fix · BUILD v18 · Perioden-Supabase -->
+  <style>.einst-embed .topbar,.einst-embed #filter-row,.einst-embed #sel-bar{display:none!important}</style>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="data:,">
@@ -3227,7 +3233,7 @@ init();
 
     // === 1. EINSTELLUNGEN BUTTON ===
     var viewBtns = topbar.querySelector('.view-btns');
-    if (viewBtns && !document.getElementById('btn-settings')) {
+    if (window.__EINST_EMBED && viewBtns && !document.getElementById('btn-settings')) {
       var btn = document.createElement('button');
       btn.className = 'vbtn'; btn.id = 'btn-settings'; btn.textContent = 'Einstellungen';
       btn.onclick = function() { switchView('settings'); };
@@ -3395,6 +3401,8 @@ init();
     // === 5. SWITCH VIEW ===
     var _origSwitch = switchView;
     window.switchView = function(view) {
+      // Im Einbett-Modus (Startseite > Einstellungen) fuehren andere Ansichten in die Produktvorgaben
+      if (window.__EINST_EMBED && view !== 'settings') { window.top.location.href = new URL('./index.html', location.href).href; return; }
       var sp = document.getElementById('panel-settings');
       var cont = document.querySelector('.container');
       var selBar = document.getElementById('sel-bar');
@@ -3916,7 +3924,11 @@ function _loginEmail(){
   catch(e){ return ''; }
 }
 function applyAccessControl(){
-  var only = window.SB_ROLLE === 'preise';
+  if (window.__EINST_EMBED) { switchView('settings'); return; }
+  var darf = function(m){ return typeof window.sbDarf==='function' ? window.sbDarf(m,'lesen') : true; };
+  var pv = darf('produktvorgaben'), pr = darf('preise');
+  if (pv && !pr) { var bp=document.getElementById('btn-preise'); if(bp) bp.style.display='none'; }
+  var only = !pv && pr;
   window.__preisOnly=only;
   if(only){
     ['btn-table','btn-dash','btn-ausgaben','btn-ausschr','btn-vergleich','btn-settings'].forEach(function(id){var b=document.getElementById(id); if(b)b.style.display='none';});
