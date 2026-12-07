@@ -4005,7 +4005,12 @@ function renderPreise(){
     var wgs={}; Object.values(ART).forEach(function(a){ if(a.warengruppe) wgs[a.warengruppe]=1; });
     var opts='<option value="">Alle Warengruppen</option>'+Object.keys(wgs).sort().map(function(w){return '<option value="'+_esc(w)+'">'+_esc(w)+'</option>';}).join('');
     host.innerHTML =
-      '<div id="preise-ctrl" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:14px 4px 10px">'
+      '<div id="preise-ansicht" style="display:flex;gap:4px;padding:12px 4px 0">'
+      + '<button type="button" id="pa-liste" onclick="setPreiseAnsicht(\'liste\')" class="pa-btn pa-aktiv">&#9776; Artikel</button>'
+      + '<button type="button" id="pa-dash" onclick="setPreiseAnsicht(\'dash\')" class="pa-btn">&#128202; Dashboard</button>'
+      + '<style>.pa-btn{padding:7px 16px;border:1px solid #cbd5e0;background:#fff;color:#1F4E79;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer}.pa-btn.pa-aktiv{background:#1F4E79;color:#fff;border-color:#1F4E79}</style>'
+      + '</div>'
+      + '<div id="preise-ctrl" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:14px 4px 10px">'
       + '<input id="preise-q" placeholder="Grundprodukt suchen..." oninput="renderPreiseTable()" style="flex:1;min-width:220px;padding:8px 12px;border:1px solid #cbd5e0;border-radius:7px;font-size:14px">'
       + '<select id="preise-wg" onchange="renderPreiseTable()" style="padding:8px 10px;border:1px solid #cbd5e0;border-radius:7px;font-size:13px">'+opts+'</select>'
       + '<label style="font-size:13px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="preise-bio" onchange="renderPreiseTable()"> nur Bio-Pflicht</label>'
@@ -4018,7 +4023,7 @@ function renderPreise(){
       + (typeof _isPreiseAdmin==='function'&&_isPreiseAdmin() ? '<button onclick="_togglePreiseAdminPanel()" title="Festlegen, welche Lieferanten in den ABC-Preis einfließen" style="cursor:pointer;border:1px solid #1F4E79;background:#1F4E79;color:#fff;border-radius:7px;padding:8px 12px;font-size:13px">⚙ ABC-Lieferanten</button>' : '')
       + '</div>'
       + '<div id="preise-abc-panel" style="display:none;margin:0 4px 10px"></div>'
-      + '<div id="preise-jahr" style="margin:0 4px 12px"></div>'
+      + '<div id="preise-dash" style="display:none;margin:0 4px 12px"></div>'
       + '<div id="preise-table"></div>';
   }
   renderPreiseTable();
@@ -4046,7 +4051,14 @@ function renderPreiseTable(){
     return true;
   });
   arts.sort(function(a,b){ return String(a.name||'').localeCompare(String(b.name||''),'de'); });
-  try{ _renderPreisJahr(arts); }catch(_pj){ console.error('Preisentwicklung', _pj); }
+  var _dbox=document.getElementById('preise-dash'), _tbox=document.getElementById('preise-table');
+  if(window._preiseAnsicht==='dash'){
+    if(_tbox) _tbox.style.display='none'; if(_dbox) _dbox.style.display='block';
+    document.getElementById('preise-count').textContent=arts.length+' Produkte laut Filter';
+    try{ _renderPreiseDashboard(arts); }catch(_pj){ console.error('Preis-Dashboard', _pj); if(_dbox) _dbox.innerHTML='<div style="color:#c0392b">Fehler: '+_esc(_pj.message)+'</div>'; }
+    return;
+  }
+  if(_dbox) _dbox.style.display='none'; if(_tbox) _tbox.style.display='';
 
   var th='<thead><tr style="background:#1F4E79;color:#fff">'
     + ['Grundprodukt','Warengruppe','Einheit','Letzter Preis Vollmund','Menge/J Vollmund','Menge/J ABC','ABC Preis','Bester Lieferant','Stand']
@@ -4393,34 +4405,99 @@ function _preisJahrDaten(arts){
   var hatA=ia.some(function(v,i){return i>0&&v!=null;}), hatV=iv.some(function(v,i){return i>0&&v!=null;});
   return {monate:monate, abc:hatA?ia:null, voll:hatV?iv:null, endA:ca, endV:cv, nA:nA, nV:nV};
 }
-function _renderPreisJahr(arts){
-  var box=document.getElementById('preise-jahr'); if(!box) return;
-  var d=_preisJahrDaten(arts);
-  if(!d || (!d.abc && !d.voll)){ box.innerHTML=''; return; }
-  var W=1000,H=230,L=46,R=70,T=16,B=26, n=d.monate.length;
+window.setPreiseAnsicht=function(w){
+  window._preiseAnsicht=w;
+  ['liste','dash'].forEach(function(x){ var b=document.getElementById('pa-'+x); if(b) b.classList.toggle('pa-aktiv',x===w); });
+  renderPreiseTable();
+};
+// Index-Diagramm (Vollmund + ABC), Größe über o steuerbar
+function _preisIndexSVG(d,o){
+  o=o||{}; var W=o.w||1000,H=o.h||230,L=o.l||42,R=o.r||56,T=14,B=24, n=d.monate.length, fs=o.fs||11;
   var vals=[100]; [d.abc,d.voll].forEach(function(sr){ if(sr) sr.forEach(function(v){ if(v!=null) vals.push(v); }); });
   var mn=Math.min.apply(null,vals), mx=Math.max.apply(null,vals), pad=Math.max(1.5,(mx-mn)*0.15); mn-=pad; mx+=pad;
   function X(i){ return L+i*(W-L-R)/(n-1); } function Y(v){ return T+(1-(v-mn)/(mx-mn))*(H-T-B); }
   var g='';
-  for(var t=0;t<=4;t++){ var v=mn+(mx-mn)*t/4, y=Y(v); g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y.toFixed(1)+'" y2="'+y.toFixed(1)+'" stroke="#eef2f7"/><text x="'+(L-6)+'" y="'+(y+4).toFixed(1)+'" text-anchor="end" font-size="11" fill="#8a9ab0">'+v.toFixed(0)+'</text>'; }
+  for(var t=0;t<=(o.ticks||4);t++){ var v=mn+(mx-mn)*t/(o.ticks||4), y=Y(v); g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y.toFixed(1)+'" y2="'+y.toFixed(1)+'" stroke="#eef2f7"/><text x="'+(L-5)+'" y="'+(y+4).toFixed(1)+'" text-anchor="end" font-size="'+fs+'" fill="#8a9ab0">'+v.toFixed(0)+'</text>'; }
   g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+Y(100).toFixed(1)+'" y2="'+Y(100).toFixed(1)+'" stroke="#b8c6d6" stroke-dasharray="4 3"/>';
-  d.monate.forEach(function(m,i){ g+='<text x="'+X(i).toFixed(1)+'" y="'+(H-7)+'" text-anchor="'+(i===0?'start':(i===n-1?'end':'middle'))+'" font-size="11" fill="#607080">'+_ymLabel(m)+'</text>'; });
+  var step=o.labelStep||1;
+  d.monate.forEach(function(m,i){ if(i%step && i!==n-1) return; g+='<text x="'+X(i).toFixed(1)+'" y="'+(H-6)+'" text-anchor="'+(i===0?'start':(i===n-1?'end':'middle'))+'" font-size="'+fs+'" fill="#607080">'+_ymLabel(m)+'</text>'; });
   function linie(sr,c,name,cnt){ if(!sr) return ''; var dd='',pts='',last=null;
-    sr.forEach(function(v,i){ if(v==null) return; dd+=(dd?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1); var tip=_ymLabel(d.monate[i])+': '+v.toLocaleString('de-DE',{maximumFractionDigits:1})+(i>0?' ('+(cnt[d.monate[i]]||0)+' Artikel mit Preisänderung)':' (Basis)');
-      pts+='<circle cx="'+X(i).toFixed(1)+'" cy="'+Y(v).toFixed(1)+'" r="3.2" fill="'+c+'"><title>'+name+' · '+tip+'</title></circle>'; last={i:i,v:v}; });
-    var lab=last?'<text x="'+(X(last.i)+8).toFixed(1)+'" y="'+(Y(last.v)+4).toFixed(1)+'" font-size="12" font-weight="700" fill="'+c+'">'+last.v.toLocaleString('de-DE',{maximumFractionDigits:1})+'</text>':'';
-    return '<path d="'+dd+'" fill="none" stroke="'+c+'" stroke-width="2.4"/>'+pts+lab; }
+    sr.forEach(function(v,i){ if(v==null) return; dd+=(dd?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1);
+      pts+='<circle cx="'+X(i).toFixed(1)+'" cy="'+Y(v).toFixed(1)+'" r="'+(o.pr||3)+'" fill="'+c+'"><title>'+name+' · '+_ymLabel(d.monate[i])+': '+v.toLocaleString('de-DE',{maximumFractionDigits:1})+(i>0?' ('+(cnt[d.monate[i]]||0)+' Artikel mit Preisänderung)':' (Basis)')+'</title></circle>'; last={i:i,v:v}; });
+    var lab=last?'<text x="'+(X(last.i)+6).toFixed(1)+'" y="'+(Y(last.v)+4).toFixed(1)+'" font-size="'+(fs+1)+'" font-weight="700" fill="'+c+'">'+last.v.toLocaleString('de-DE',{maximumFractionDigits:1})+'</text>':'';
+    return '<path d="'+dd+'" fill="none" stroke="'+c+'" stroke-width="'+(o.sw||2.2)+'"/>'+pts+lab; }
   g+=linie(d.voll,'#1F4E79','Vollmund',d.nV)+linie(d.abc,'#1e8e3e','ABC',d.nA);
-  function kz(name,c,end,sr){ if(!sr) return ''; var p=end-100, col=p>0.5?'#c0392b':(p<-0.5?'#1a6b1a':'#607080');
-    return '<span style="display:inline-flex;align-items:center;gap:6px;margin-right:18px"><span style="width:14px;height:3px;background:'+c+';display:inline-block"></span>'+name+': <b style="color:'+col+'">'+(p>0?'+':'')+p.toLocaleString('de-DE',{maximumFractionDigits:1})+' %</b></span>'; }
-  box.innerHTML='<div style="background:#fff;border:1px solid #dbe4ee;border-radius:10px;padding:12px 14px">'
-    +'<div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:6px"><b style="color:#1F4E79;font-size:14px">Preisentwicklung der letzten 12 Monate</b>'
-    +'<span style="font-size:11px;color:#8a9ab0">'+_ymLabel(d.monate[0])+' – '+_ymLabel(d.monate[n-1])+' · Index '+_ymLabel(d.monate[0])+' = 100 · '+arts.length+' Artikel laut Filter</span>'
-    +'<span style="margin-left:auto;font-size:12px">'+kz('Vollmund (Einkauf)','#1F4E79',d.endV,d.voll)+kz('ABC (Ausschreibung)','#1e8e3e',d.endA,d.abc)+'</span></div>'
-    +'<svg viewBox="0 0 '+W+' '+H+'" width="100%" style="display:block;font-family:Arial">'+g+'</svg>'
-    +'<div style="font-size:10.5px;color:#8a9ab0;margin-top:4px">Je Monat zählt die Preisänderung jedes Artikels gegenüber seinem vorherigen Preis (verkettet, geometrisches Mittel). Sprünge über Faktor 4 bleiben als vermutliche Einheitenfehler außen vor. Fährst du über einen Punkt, siehst du die Zahl der Artikel.</div></div>';
+  return '<svg viewBox="0 0 '+W+' '+H+'" width="100%" style="display:block;font-family:Arial">'+g+'</svg>';
 }
-window._renderPreisJahr=_renderPreisJahr;
+function _pctTxt(p){ if(p==null||!isFinite(p)) return '<span style="color:#9aa7b4">–</span>'; var col=p>0.5?'#c0392b':(p<-0.5?'#1a6b1a':'#607080'); return '<b style="color:'+col+'">'+(p>0?'+':'')+p.toLocaleString('de-DE',{maximumFractionDigits:1})+' %</b>'; }
+function _legende(){ return '<span style="display:inline-flex;gap:14px;font-size:11px;color:#607080"><span><span style="display:inline-block;width:12px;height:3px;background:#1F4E79;vertical-align:middle"></span> Vollmund (Einkauf)</span><span><span style="display:inline-block;width:12px;height:3px;background:#1e8e3e;vertical-align:middle"></span> ABC (Ausschreibung)</span></span>'; }
+
+// Bio/konventionell-Paare: gleicher Name ohne „Bio“
+function _bioKey(n){ return String(n||'').toLowerCase().replace(/\bbio\b/g,' ').replace(/[^a-z0-9äöüß]+/g,' ').replace(/\s+/g,' ').trim(); }
+function _istBio(a){ return /\bbio\b/i.test(String(a.name||'')); }
+function _aktPreis(a){ // aktueller Vergleichspreis: ABC (ABC-relevante Lieferanten), sonst letzter Vollmund-Einkaufspreis
+  var pd=priceData(a); if(pd && pd.abc!=null) return {p:pd.abc, u:String(pd.u||'').toUpperCase(), q:'ABC', einh:pd.unit};
+  var s=_mst(a); if(s && s.lastPreis) { var u=_ehShort(s.einh); return {p:s.lastPreis, u:u.toUpperCase(), q:'Vollmund', einh:'€/'+u}; }
+  return null;
+}
+function _bioPaare(arts){
+  var bio={}, konv={};
+  arts.forEach(function(a){ var k=_bioKey(a.name); if(!k) return; (_istBio(a)?bio:konv)[k]=a; });
+  var out=[];
+  Object.keys(bio).forEach(function(k){ var b=bio[k], c=konv[k]; if(!c) return;
+    var pb=_aktPreis(b), pc=_aktPreis(c); if(!pb||!pc||!(pc.p>0)) return;
+    var uB=pb.u.replace(/^ST.*/,'STK'), uC=pc.u.replace(/^ST.*/,'STK'); if(uB!==uC) return;
+    var auf=(pb.p-pc.p)/pc.p*100; if(!isFinite(auf) || auf>500 || auf<-80) return;
+    out.push({name:c.name, kat:c.kategorie||b.kategorie||'(ohne)', pc:pc.p, pb:pb.p, einh:pc.einh, auf:auf, q:(pb.q===pc.q?pb.q:pc.q+'/'+pb.q)});
+  });
+  return out.sort(function(x,y){ return y.auf-x.auf; });
+}
+
+function _renderPreiseDashboard(arts){
+  var box=document.getElementById('preise-dash'); if(!box) return;
+  var h='';
+  // 1) Gesamt (kompakt)
+  var d=_preisJahrDaten(arts);
+  if(d && (d.abc||d.voll)){
+    h+='<div class="pdb-card"><div class="pdb-h"><b>Preisniveau gesamt – letzte 12 Monate</b><span>'+_ymLabel(d.monate[0])+' = 100</span>'
+      +'<span style="margin-left:auto">Vollmund '+(d.voll?_pctTxt(d.endV-100):'–')+' · ABC '+(d.abc?_pctTxt(d.endA-100):'–')+'</span></div>'
+      +_preisIndexSVG(d,{h:170})+'<div style="margin-top:4px">'+_legende()+'</div></div>';
+  }
+  // 2) Je Artikelkategorie
+  var kats={}; arts.forEach(function(a){ var k=a.kategorie||'(ohne)'; if(k==='Papierkorb') return; (kats[k]=kats[k]||[]).push(a); });
+  var kl=Object.keys(kats).map(function(k){ var dk=_preisJahrDaten(kats[k]); return {k:k,n:kats[k].length,d:dk, v:(dk&&dk.voll)?dk.endV-100:null, a:(dk&&dk.abc)?dk.endA-100:null}; })
+    .filter(function(x){ return x.d && (x.d.abc||x.d.voll); })
+    .sort(function(x,y){ return (y.v!=null?y.v:(y.a||0))-(x.v!=null?x.v:(x.a||0)); });
+  if(kl.length){
+    h+='<div class="pdb-card"><div class="pdb-h"><b>Preisniveau je Artikelkategorie</b><span>sortiert nach Veränderung (Vollmund)</span><span style="margin-left:auto">'+_legende()+'</span></div><div class="pdb-grid">'
+      +kl.map(function(x){ return '<div class="pdb-mini"><div class="pdb-mt"><span>'+_esc(x.k)+' <span style="color:#9aa7b4;font-weight:400">('+x.n+')</span></span><span>V '+_pctTxt(x.v)+' · A '+_pctTxt(x.a)+'</span></div>'
+        +_preisIndexSVG(x.d,{w:460,h:150,fs:13,l:34,r:44,labelStep:3,pr:2.5,sw:2.4,ticks:2})+'</div>'; }).join('')
+      +'</div></div>';
+  }
+  // 3) Bio vs. konventionell
+  var paare=_bioPaare(arts);
+  if(paare.length){
+    var top=paare.slice(0,15), mx=Math.max.apply(null,top.map(function(x){return Math.abs(x.auf);}).concat([1]));
+    var katAuf={}; paare.forEach(function(x){ (katAuf[x.kat]=katAuf[x.kat]||[]).push(x.auf); });
+    var katL=Object.keys(katAuf).map(function(k){ var a=katAuf[k].slice().sort(function(p,q){return p-q;}), m=Math.floor(a.length/2); return {k:k,n:a.length,med:a.length%2?a[m]:(a[m-1]+a[m])/2}; }).sort(function(p,q){return q.med-p.med;});
+    h+='<div class="pdb-card"><div class="pdb-h"><b>Bio vs. konventionell – wo der Abstand am größten ist</b><span>'+paare.length+' Artikelpaare (gleicher Name mit/ohne „Bio“, gleiche Einheit) · aktueller ABC-Preis, sonst letzter Einkaufspreis</span></div>'
+      +'<div style="display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:18px">'
+      +'<div>'+top.map(function(x){ var w=Math.max(2,Math.abs(x.auf)/mx*100);
+          return '<div style="display:grid;grid-template-columns:200px minmax(60px,1fr) 70px;gap:8px;align-items:center;font-size:12px;padding:3px 0;border-top:1px solid #f0f4f8" title="'+_esc(x.name)+': konventionell '+x.pc.toFixed(x.pc<1?4:2)+' '+x.einh+' · Bio '+x.pb.toFixed(x.pb<1?4:2)+' '+x.einh+' ('+x.q+')">'
+            +'<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+_esc(x.name)+'</span>'
+            +'<span style="display:block;background:#f3f6fa;border-radius:3px;height:14px"><span style="display:block;height:14px;width:'+w.toFixed(1)+'%;background:'+(x.auf>=0?'#8bc34a':'#e57373')+';border-radius:3px"></span></span>'
+            +'<span style="text-align:right;font-weight:700">'+(x.auf>0?'+':'')+x.auf.toLocaleString('de-DE',{maximumFractionDigits:0})+' %</span></div>'; }).join('')
+      +'<div style="font-size:10.5px;color:#8a9ab0;margin-top:6px">Balken = Bio-Aufschlag gegenüber konventionell. Fährst du über eine Zeile, siehst du beide Preise.</div></div>'
+      +'<div><div style="font-size:12px;font-weight:700;color:#1F4E79;margin-bottom:4px">Ø Bio-Aufschlag je Kategorie (Median)</div><table style="width:100%;font-size:12px;border-collapse:collapse">'
+      +katL.map(function(k){ return '<tr style="border-top:1px solid #f0f4f8"><td style="padding:3px 4px">'+_esc(k.k)+' <span style="color:#9aa7b4">('+k.n+')</span></td><td style="padding:3px 4px;text-align:right;font-weight:700">'+(k.med>0?'+':'')+k.med.toLocaleString('de-DE',{maximumFractionDigits:0})+' %</td></tr>'; }).join('')
+      +'</table></div></div></div>';
+  } else {
+    h+='<div class="pdb-card"><div class="pdb-h"><b>Bio vs. konventionell</b></div><div style="color:#8a9ab0;font-size:12px">Im aktuellen Filter keine Artikelpaare mit und ohne „Bio“ und gleicher Einheit gefunden.</div></div>';
+  }
+  h+='<div style="font-size:10.5px;color:#8a9ab0">Preisniveau: je Monat zählt die Preisänderung jedes Artikels gegenüber seinem vorherigen Preis (verkettet, geometrisches Mittel); Sprünge über Faktor 4 bleiben außen vor. Das Dashboard folgt den Filtern oben. Den Preisverlauf eines einzelnen Artikels siehst du in der Artikel-Ansicht durch Aufklappen der Zeile.</div>';
+  box.innerHTML='<style>.pdb-card{background:#fff;border:1px solid #dbe4ee;border-radius:10px;padding:12px 14px;margin-bottom:12px}.pdb-h{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:8px;font-size:11px;color:#8a9ab0}.pdb-h b{font-size:14px;color:#1F4E79}.pdb-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.pdb-mini{border:1px solid #eef2f7;border-radius:8px;padding:6px 8px}.pdb-mt{display:flex;justify-content:space-between;gap:6px;font-size:12px;font-weight:700;margin-bottom:2px}@media(max-width:1000px){.pdb-grid{grid-template-columns:repeat(2,1fr)}}</style>'+h;
+}
+window._renderPreiseDashboard=_renderPreiseDashboard;
 
 window._loadMonthStats=_loadMonthStats;
 </script>
