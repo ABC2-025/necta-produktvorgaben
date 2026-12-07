@@ -4069,6 +4069,8 @@ function renderPreiseTable(){
         +'<td style="padding:7px 10px;color:#1F4E79">▸</td></tr>';
       // Detailzeile: Lieferanten-Artikel der letzten Ausschreibung
       var det='<tr id="'+rid+'" style="display:none"><td colspan="10" style="padding:0 10px 10px 30px;background:#f7f9fc">';
+      // Ausschluss wie beim ABC-Preis in der Zeile: Artikel-Ausschluesse + nicht ABC-relevante Lieferanten
+      var _exH=pd.excl.concat(window._PREISE_HIDDEN||[]);
       // Preis-Chart (Vollmund + ABC + Trend)
       (function(){
         var _vsC=(typeof _mst==='function')?_mst(a):null;
@@ -4077,7 +4079,7 @@ function renderPreiseTable(){
         var vp=[]; if(_vsC&&_vsC.series){ _vsC.series.forEach(function(s){ if(s.preis!=null){ var tt=Date.parse(s.ym+'-01'); if(!isNaN(tt)) vp.push({t:tt,p:s.preis}); } }); }
         var _hhC=(Array.isArray(a.preishistorie)?a.preishistorie:[]).filter(function(sn){return sn&&sn.s&&sn.s.length&&sn.periode!=='_EXCL';});
         if(window.WA_HIDDEN) _hhC=_hhC.filter(function(sn){return !window.WA_HIDDEN.has(sn.periode||sn.wa);});
-        var ap=[]; _hhC.forEach(function(sn){ var dt=sn.iso?new Date(sn.iso):(sn.d?parseDeDate(sn.d):null); var b=_bestOfSnap(sn,pd.u,pd.excl); if(dt&&b&&b.p!=null) ap.push({t:dt.getTime(),p:b.p}); });
+        var ap=[]; _hhC.forEach(function(sn){ var dt=sn.iso?new Date(sn.iso):(sn.d?parseDeDate(sn.d):null); var b=_bestOfSnap(sn,pd.u,_exH); if(dt&&b&&b.p!=null) ap.push({t:dt.getTime(),p:b.p}); });
         var CH=window._preisChartSVG;
         function hd(txt){return '<div style="font-weight:700;color:#1F4E79;margin:6px 0 2px;font-size:12px">'+txt+'</div>';}
         var diff = vUnit && aUnit && vUnit.toLowerCase()!==aUnit.toLowerCase();
@@ -4096,8 +4098,8 @@ function renderPreiseTable(){
         var p=_pfUnit(e,pd.u);
         var k=_normSup(_cleanSupplierName(e.f));
         var ss=window.SUP_SETTINGS&&window.SUP_SETTINGS[k];
-        var inaktiv=(ss&&ss.status==='inaktiv')||(pd.excl.indexOf(k)>=0);
-        return {f:_cleanSupplierName(e.f),artnr:e.artnr||'',beschr:e.artbeschr||'',einh:e.einheit||'',p:p,inaktiv:inaktiv,best:(p!=null&&Math.abs(p-pd.preis)<1e-9&&!inaktiv)};
+        var inaktiv=(ss&&ss.status==='inaktiv')||(_exH.indexOf(k)>=0);
+        var _ref=(pd.abc!=null?pd.abc:pd.preis); return {f:_cleanSupplierName(e.f),artnr:e.artnr||'',beschr:e.artbeschr||'',einh:e.einheit||'',p:p,inaktiv:inaktiv,best:(p!=null&&_ref!=null&&Math.abs(p-_ref)<1e-9&&!inaktiv)};
       }).filter(function(x){return x.p!=null && !x.inaktiv;}).sort(function(x,y){return x.p-y.p;});
       srows.forEach(function(x){
         det+='<tr style="border-top:1px solid #e8eef5;'+(x.inaktiv?'opacity:.45':'')+'">'
@@ -4113,7 +4115,7 @@ function renderPreiseTable(){
       if(window.WA_HIDDEN) _hh=_hh.filter(function(sn){return !window.WA_HIDDEN.has(sn.periode||sn.wa);});
       _hh.forEach(function(x){ if(!x._dt) x._dt=x.iso?new Date(x.iso):(x.d?parseDeDate(x.d):null); });
       _hh.sort(function(x,y){ return (x._dt?x._dt.getTime():0)-(y._dt?y._dt.getTime():0); });
-      var _hist=_hh.map(function(sn){ var b=_bestOfSnap(sn,pd.u,pd.excl); return b?{per:(sn.wa||sn.periode||'–'),p:b.p,f:b.f}:null; }).filter(Boolean);
+      var _hist=_hh.map(function(sn){ var b=_bestOfSnap(sn,pd.u,_exH); return b?{per:(sn.wa||sn.periode||'–'),p:b.p,f:b.f}:null; }).filter(Boolean);
       if(_hist.length>=1){
         det+='<div style="font-weight:700;color:#1F4E79;margin:12px 0 4px;font-size:12px">ABC \u2013 Preisverlauf (g\u00fcnstigster Anbieter je Periode)</div>';
         det+='<table style="width:100%;border-collapse:collapse;font-size:12px"><tr style="color:#667;text-align:left"><th style="padding:4px 8px">Periode</th><th style="padding:4px 8px">G\u00fcnstigster Anbieter</th><th style="padding:4px 8px;text-align:right">Preis</th><th style="padding:4px 8px;text-align:right">\u0394 Vorperiode</th></tr>';
