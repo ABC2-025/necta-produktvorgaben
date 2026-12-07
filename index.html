@@ -181,6 +181,7 @@ body{font-family:Arial,sans-serif;background:#f0f4f8;color:#1a2332;min-height:10
       <h1>&#127859; ABC Kochwerk Gruppe · Einkauf</h1>
       <p>Digitale Tools für Produktvorgaben, Ausschreibungen und Beschaffungsanalysen</p>
     </div>
+    <span data-sbauth-logout style="color:#fff"></span>
   </div>
   <div class="tab-bar">
     <button class="tab active" id="tab-tools" onclick="switchTab('tools')">&#128736; Tools</button>
@@ -237,6 +238,19 @@ body{font-family:Arial,sans-serif;background:#f0f4f8;color:#1a2332;min-height:10
         <span class="tag tag-orange">Letzte Preise</span>
         <span class="tag tag-blue">Preisentwicklung</span>
         <span class="tag tag-green">Lieferanten</span>
+      </div>
+      <div class="arrow">&#8594;</div>
+    </a>
+    <a class="tool-card" id="card-bericht" href="./Ausschreibungsbericht.html">
+      <div class="tool-header">
+        <div class="tool-icon" style="background:#fdf2e9">&#128196;</div>
+        <div class="tool-name">Ausschreibungsbericht</div>
+      </div>
+      <div class="tool-desc">Bericht je Ausschreibung f&uuml;r den GL-Kreis: st&auml;rkste Preissteigerungen und -senkungen, Preisniveau je Kategorie &uuml;bers Jahr, Lieferanten-Ergebnis &ndash; als PDF exportierbar.</div>
+      <div class="tool-tags">
+        <span class="tag tag-orange">GL-Bericht</span>
+        <span class="tag tag-blue">Kategorien</span>
+        <span class="tag tag-purple">PDF</span>
       </div>
       <div class="arrow">&#8594;</div>
     </a>
@@ -2317,7 +2331,7 @@ window.openAnalyse=openAnalyse; window.renderAnalyse=renderAnalyse;
 
   // ── Sichtbarkeit nach eigenen Rechten ──
   function wendeRechteAn(){
-    var karten={'card-produktvorgaben':'produktvorgaben','card-preise':'preise','card-ausschreibungen':'ausschreibungen','card-dashboard':'dashboard'};
+    var karten={'card-produktvorgaben':'produktvorgaben','card-preise':'preise','card-ausschreibungen':'ausschreibungen','card-dashboard':'dashboard','card-bericht':'dashboard'};
     Object.keys(karten).forEach(function(id){ var el=document.getElementById(id); if(el) el.style.display=darf(karten[id])?'':'none'; });
     var t=document.getElementById('tab-settings'); if(t) t.style.display=(window.SB_ADMIN||darf('einstellungen'))?'':'none';
     var b=document.getElementById('et-benutzer'); if(b) b.style.display=window.SB_ADMIN?'':'none';

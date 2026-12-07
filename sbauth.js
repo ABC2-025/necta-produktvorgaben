@@ -131,6 +131,24 @@
     b.addEventListener('click', window.sbLogout);
     box.appendChild(badge); box.appendChild(pw); box.appendChild(b);
     document.body.appendChild(box);
+    fuelleKopfSlots(s);
+  }
+
+  // Sichtbarer Abmelden-Knopf in der Kopfzeile: jede Seite kann <span data-sbauth-logout></span> setzen
+  function fuelleKopfSlots(s) {
+    var slots = document.querySelectorAll('[data-sbauth-logout]');
+    if (!slots.length) return;
+    var b = document.getElementById('sbauth-logout'); if (b) b.style.display = 'none'; // unten rechts nicht doppelt
+    slots.forEach(function (slot) {
+      if (slot.getAttribute('data-gefuellt')) return; slot.setAttribute('data-gefuellt', '1');
+      slot.style.cssText += ';display:inline-flex;align-items:center;gap:8px;margin-left:auto;font:12px Arial;';
+      var wer = el('span', { title: 'Angemeldet' }, (s && s.email) ? s.email : '');
+      wer.style.cssText = 'opacity:.85;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+      var k = el('button', { type: 'button', title: 'Abmelden' }, '⎋ Abmelden');
+      k.style.cssText = 'padding:6px 12px;border-radius:7px;border:1px solid currentColor;background:transparent;color:inherit;font:600 12px Arial;cursor:pointer;white-space:nowrap;';
+      k.addEventListener('click', window.sbLogout);
+      slot.appendChild(wer); slot.appendChild(k);
+    });
   }
 
   // --- Modulrechte (Tabelle app_rollen: admin + rechte je Modul: kein | lesen | bearbeiten).
@@ -162,7 +180,10 @@
     t.style.cssText = 'font-size:13px;color:#556;margin-bottom:16px;line-height:1.5;';
     var a = el('a', { href: (location.pathname.indexOf('/produktvorgaben/') >= 0 ? '../' : './') + 'index.html', target: '_top' }, '← Zur Startseite');
     a.style.cssText = 'color:#1F4E79;font-weight:600;font-size:13px;';
-    card.appendChild(h); card.appendChild(t); card.appendChild(a); ov.appendChild(card);
+    var ab = el('button', { type: 'button' }, 'Abmelden');
+    ab.style.cssText = 'margin-left:14px;padding:6px 12px;border:1px solid #cbd5e0;border-radius:7px;background:#fff;color:#333;font:12px Arial;cursor:pointer;';
+    ab.addEventListener('click', window.sbLogout);
+    card.appendChild(h); card.appendChild(t); card.appendChild(a); card.appendChild(ab); ov.appendChild(card);
     document.body.appendChild(ov);
   }
 

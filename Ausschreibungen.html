@@ -25,21 +25,24 @@
   <div class="hdr">
     <h1>&#128196; Ausschreibungen</h1>
     <a class="back" href="./index.html">&#8592; Startseite</a>
+    <span data-sbauth-logout style="color:#fff;margin-left:16px!important"></span>
   </div>
   <div class="tabs">
     <button class="tab active" id="t-gen" onclick="showTab('gen')">Ausschreibung erstellen</button>
     <button class="tab" id="t-aus" onclick="showTab('aus')">Auswertung</button>
     <button class="tab" id="t-dash" onclick="showTab('dash')">&#128202; Ergebnisse</button>
+    <button class="tab" id="t-bericht" onclick="showTab('bericht')">&#128196; GL-Bericht</button>
   </div>
   <div class="frame-wrap">
     <iframe id="f-gen" class="active" src="./Ausschreibungs_Generator.html" title="Ausschreibungs-Generator"></iframe>
     <iframe id="f-aus" title="Ausschreibungs-Auswertung"></iframe>
     <iframe id="f-dash" title="Ausschreibungs-Ergebnisse"></iframe>
+    <iframe id="f-bericht" title="Ausschreibungsbericht"></iframe>
   </div>
 <script>
-var LAZY = { aus:'./Ausschreibungs_Auswertung.html', dash:'./Ausschreibungs_Dashboard.html' };
+var LAZY = { aus:'./Ausschreibungs_Auswertung.html', dash:'./Ausschreibungs_Dashboard.html', bericht:'./Ausschreibungsbericht.html' };
 function showTab(w){
-  ['gen','aus','dash'].forEach(function(id){
+  ['gen','aus','dash','bericht'].forEach(function(id){
     document.getElementById('t-'+id).classList.toggle('active', w===id);
     document.getElementById('f-'+id).classList.toggle('active', w===id);
   });
