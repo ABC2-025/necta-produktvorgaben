@@ -4018,6 +4018,7 @@ function renderPreise(){
       + (typeof _isPreiseAdmin==='function'&&_isPreiseAdmin() ? '<button onclick="_togglePreiseAdminPanel()" title="Festlegen, welche Lieferanten in den ABC-Preis einfließen" style="cursor:pointer;border:1px solid #1F4E79;background:#1F4E79;color:#fff;border-radius:7px;padding:8px 12px;font-size:13px">⚙ ABC-Lieferanten</button>' : '')
       + '</div>'
       + '<div id="preise-abc-panel" style="display:none;margin:0 4px 10px"></div>'
+      + '<div id="preise-jahr" style="margin:0 4px 12px"></div>'
       + '<div id="preise-table"></div>';
   }
   renderPreiseTable();
@@ -4045,6 +4046,7 @@ function renderPreiseTable(){
     return true;
   });
   arts.sort(function(a,b){ return String(a.name||'').localeCompare(String(b.name||''),'de'); });
+  try{ _renderPreisJahr(arts); }catch(_pj){ console.error('Preisentwicklung', _pj); }
 
   var th='<thead><tr style="background:#1F4E79;color:#fff">'
     + ['Grundprodukt','Warengruppe','Einheit','Letzter Preis Vollmund','Menge/J Vollmund','Menge/J ABC','ABC Preis','Bester Lieferant','Stand']
@@ -4354,6 +4356,71 @@ function _preisChartSVG(vp,ap,cfg){
   return '<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;max-width:640px;height:auto;background:#fff;border:1px solid #e8eef5;border-radius:6px;margin:4px 0 10px">'+yg+trend+poly(ap,'#1e8e3e')+poly(vp,'#1F4E79')+leg+xl+'</svg>';
 }
 window._preisChartSVG=_preisChartSVG;
+
+/* ---- Preisentwicklung der letzten 12 Monate (Übersicht über der Preistabelle) ----
+   Index je Monat, verkettet: Preisänderung jedes Artikels ggü. seinem vorherigen Preis,
+   geometrisches Mittel über alle Artikel mit Änderung in diesem Monat. Folgt den Filtern. */
+function _ymOf(d){ return d.getFullYear()*12+d.getMonth(); }
+function _ymLabel(i){ var m=['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez']; return m[i%12]+' '+String(Math.floor(i/12)).slice(2); }
+function _preisJahrDaten(arts){
+  var ex0=window._PREISE_HIDDEN||[], abc={}, voll={}, maxM=0, nA={}, nV={};
+  function add(obj, cnt, m, r){ if(!(r>0.25 && r<4)) return; (obj[m]=obj[m]||[]).push(Math.log(r)); cnt[m]=(cnt[m]||0)+1; }
+  arts.forEach(function(a){
+    // ABC: bester Preis der ABC-relevanten Lieferanten je Ausschreibung
+    var hist=(Array.isArray(a.preishistorie)?a.preishistorie:[]).filter(function(sn){ return sn&&sn.s&&sn.s.length&&sn.periode!=='_EXCL'; });
+    if(window.WA_HIDDEN) hist=hist.filter(function(sn){ return !window.WA_HIDDEN.has(sn.periode||sn.wa); });
+    if(hist.length){
+      var u=_pUnit(a), ex=((typeof _artExcl==='function')?_artExcl(a):[]).concat(ex0), pts=[];
+      hist.forEach(function(sn){ var dt=sn.iso?new Date(sn.iso):(sn.d?parseDeDate(sn.d):null); if(!dt||isNaN(dt)) return; var b=_bestOfSnap(sn,u,ex); if(b&&b.p>0) pts.push({m:_ymOf(dt),p:b.p}); });
+      pts.sort(function(x,y){return x.m-y.m;});
+      for(var i=1;i<pts.length;i++){ if(pts[i].m>maxM) maxM=pts[i].m; if(pts[i].m!==pts[i-1].m) add(abc,nA,pts[i].m,pts[i].p/pts[i-1].p); }
+      if(pts.length && pts[pts.length-1].m>maxM) maxM=pts[pts.length-1].m;
+    }
+    // Vollmund: tatsächlicher Einkaufspreis je Monat
+    var s=(typeof _mst==='function')?_mst(a):null;
+    if(s&&s.series){ var vs=s.series.filter(function(x){return x.preis>0;}).map(function(x){ var q=x.ym.split('-'); return {m:(+q[0])*12+(+q[1])-1,p:x.preis}; }).sort(function(x,y){return x.m-y.m;});
+      for(var j=1;j<vs.length;j++) add(voll,nV,vs[j].m,vs[j].p/vs[j-1].p);
+      if(vs.length && vs[vs.length-1].m>maxM) maxM=vs[vs.length-1].m; }
+  });
+  if(!maxM) return null;
+  var start=maxM-11, monate=[], ia=[], iv=[], ca=100, cv=100;
+  for(var m=start;m<=maxM;m++){
+    monate.push(m);
+    if(m===start){ ia.push(100); iv.push(100); continue; }
+    if(abc[m]){ ca=ca*Math.exp(abc[m].reduce(function(t,x){return t+x;},0)/abc[m].length); ia.push(ca); } else ia.push(null);
+    if(voll[m]){ cv=cv*Math.exp(voll[m].reduce(function(t,x){return t+x;},0)/voll[m].length); iv.push(cv); } else iv.push(null);
+  }
+  var hatA=ia.some(function(v,i){return i>0&&v!=null;}), hatV=iv.some(function(v,i){return i>0&&v!=null;});
+  return {monate:monate, abc:hatA?ia:null, voll:hatV?iv:null, endA:ca, endV:cv, nA:nA, nV:nV};
+}
+function _renderPreisJahr(arts){
+  var box=document.getElementById('preise-jahr'); if(!box) return;
+  var d=_preisJahrDaten(arts);
+  if(!d || (!d.abc && !d.voll)){ box.innerHTML=''; return; }
+  var W=1000,H=230,L=46,R=70,T=16,B=26, n=d.monate.length;
+  var vals=[100]; [d.abc,d.voll].forEach(function(sr){ if(sr) sr.forEach(function(v){ if(v!=null) vals.push(v); }); });
+  var mn=Math.min.apply(null,vals), mx=Math.max.apply(null,vals), pad=Math.max(1.5,(mx-mn)*0.15); mn-=pad; mx+=pad;
+  function X(i){ return L+i*(W-L-R)/(n-1); } function Y(v){ return T+(1-(v-mn)/(mx-mn))*(H-T-B); }
+  var g='';
+  for(var t=0;t<=4;t++){ var v=mn+(mx-mn)*t/4, y=Y(v); g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y.toFixed(1)+'" y2="'+y.toFixed(1)+'" stroke="#eef2f7"/><text x="'+(L-6)+'" y="'+(y+4).toFixed(1)+'" text-anchor="end" font-size="11" fill="#8a9ab0">'+v.toFixed(0)+'</text>'; }
+  g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+Y(100).toFixed(1)+'" y2="'+Y(100).toFixed(1)+'" stroke="#b8c6d6" stroke-dasharray="4 3"/>';
+  d.monate.forEach(function(m,i){ g+='<text x="'+X(i).toFixed(1)+'" y="'+(H-7)+'" text-anchor="'+(i===0?'start':(i===n-1?'end':'middle'))+'" font-size="11" fill="#607080">'+_ymLabel(m)+'</text>'; });
+  function linie(sr,c,name,cnt){ if(!sr) return ''; var dd='',pts='',last=null;
+    sr.forEach(function(v,i){ if(v==null) return; dd+=(dd?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1); var tip=_ymLabel(d.monate[i])+': '+v.toLocaleString('de-DE',{maximumFractionDigits:1})+(i>0?' ('+(cnt[d.monate[i]]||0)+' Artikel mit Preisänderung)':' (Basis)');
+      pts+='<circle cx="'+X(i).toFixed(1)+'" cy="'+Y(v).toFixed(1)+'" r="3.2" fill="'+c+'"><title>'+name+' · '+tip+'</title></circle>'; last={i:i,v:v}; });
+    var lab=last?'<text x="'+(X(last.i)+8).toFixed(1)+'" y="'+(Y(last.v)+4).toFixed(1)+'" font-size="12" font-weight="700" fill="'+c+'">'+last.v.toLocaleString('de-DE',{maximumFractionDigits:1})+'</text>':'';
+    return '<path d="'+dd+'" fill="none" stroke="'+c+'" stroke-width="2.4"/>'+pts+lab; }
+  g+=linie(d.voll,'#1F4E79','Vollmund',d.nV)+linie(d.abc,'#1e8e3e','ABC',d.nA);
+  function kz(name,c,end,sr){ if(!sr) return ''; var p=end-100, col=p>0.5?'#c0392b':(p<-0.5?'#1a6b1a':'#607080');
+    return '<span style="display:inline-flex;align-items:center;gap:6px;margin-right:18px"><span style="width:14px;height:3px;background:'+c+';display:inline-block"></span>'+name+': <b style="color:'+col+'">'+(p>0?'+':'')+p.toLocaleString('de-DE',{maximumFractionDigits:1})+' %</b></span>'; }
+  box.innerHTML='<div style="background:#fff;border:1px solid #dbe4ee;border-radius:10px;padding:12px 14px">'
+    +'<div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:6px"><b style="color:#1F4E79;font-size:14px">Preisentwicklung der letzten 12 Monate</b>'
+    +'<span style="font-size:11px;color:#8a9ab0">'+_ymLabel(d.monate[0])+' – '+_ymLabel(d.monate[n-1])+' · Index '+_ymLabel(d.monate[0])+' = 100 · '+arts.length+' Artikel laut Filter</span>'
+    +'<span style="margin-left:auto;font-size:12px">'+kz('Vollmund (Einkauf)','#1F4E79',d.endV,d.voll)+kz('ABC (Ausschreibung)','#1e8e3e',d.endA,d.abc)+'</span></div>'
+    +'<svg viewBox="0 0 '+W+' '+H+'" width="100%" style="display:block;font-family:Arial">'+g+'</svg>'
+    +'<div style="font-size:10.5px;color:#8a9ab0;margin-top:4px">Je Monat zählt die Preisänderung jedes Artikels gegenüber seinem vorherigen Preis (verkettet, geometrisches Mittel). Sprünge über Faktor 4 bleiben als vermutliche Einheitenfehler außen vor. Fährst du über einen Punkt, siehst du die Zahl der Artikel.</div></div>';
+}
+window._renderPreisJahr=_renderPreisJahr;
 
 window._loadMonthStats=_loadMonthStats;
 </script>
